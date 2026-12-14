@@ -1,0 +1,26 @@
+{
+  "name": "last-one-standing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Last One Standing: a browser voxel battle royale RPG (Three.js + Rapier3D + ws)",
+  "workspaces": [
+    "shared",
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c yellow,cyan \"npm:dev -w server\" \"npm:dev -w client\"",
+    "dev:client": "npm run dev -w client",
+    "dev:server": "npm run dev -w server",
+    "typecheck": "tsc -p shared && tsc -p client && tsc -p server",
+    "build": "npm run typecheck && npm run build -w client",
+    "preview": "npm run preview -w client",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
