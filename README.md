@@ -160,12 +160,12 @@ PORT=9000 npm start -w server    # production server; also serves client/dist if
 
 | Key | Action |
 |-----|--------|
-| `1` to `5` | Hotbar: primary, secondary, sidearm, melee, throwable |
+| `1` to `5` | Pick a hotbar slot |
 | `Tab` or `I` | Inventory |
 | `M` | Map (click to place a marker) |
 | `V` | First / third person |
 | `H` / `Q` | Bandage or medkit / adrenaline |
-| `G` / `B` | Use tool (repair, refuel) / place barricade |
+| `G` / `B` | Repair or refuel / barricade |
 | `L` | Flashlight |
 | `F3` | Network stats |
 | `F8` | Autopilot (a bot plays for you) |
@@ -174,8 +174,9 @@ PORT=9000 npm start -w server    # production server; also serves client/dist if
 </td></tr>
 </table>
 
-**In vehicles:** `W` `S` throttle and brake, `A` `D` steer, `Space` handbrake. In the helicopter `Space` climbs and `C` descends.
-**While spectating:** left and right click cycle through players, `Space` switches to a free camera (`W` `A` `S` `D`, `Space`, `Shift`).
+- **Hotbar slots:** primary, secondary, sidearm, melee, throwable.
+- **In vehicles:** `W` `S` throttle and brake, `A` `D` steer, `Space` handbrake. In the helicopter `Space` climbs and `C` descends.
+- **While spectating:** left and right click cycle through players, `Space` switches to a free camera (`W` `A` `S` `D`, `Space`, `Shift`).
 
 <img src="docs/assets/divider.svg" width="100%" alt="">
 
