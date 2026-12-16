@@ -26,10 +26,77 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build -w client -- --base=./
+      - name: Package the client for an offline, sandboxed iframe
+        working-directory: client/dist
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re
+          path = pathlib.Path
+          page = path('index.html').read_text()
+          ((entry,), (style,), (worker,)) = [list(path('assets').glob(p)) for p in
+              ('index-*.js', 'index-*.css', 'chunk.worker-*.js')]
+          # Sandboxed frames have an opaque origin. Launch the terrain worker
+          # from a local blob instead of requesting another origin's script.
+          worker_js = json.dumps(worker.read_text()).replace('</', r'<\/')
+          bootstrap = '''
+          (() => {
+            const source = new Blob([%s], {type:'text/javascript'});
+            const terrain = URL.createObjectURL(source);
+            window.Worker = class extends Worker {
+              constructor(url, options) {
+                if (!String(url).endsWith('/%s')) throw Error('Unexpected worker URL');
+                super(terrain, options);
+              }
+            };
+          })();
+          ''' % (worker_js, worker.name)
+          script = bootstrap + entry.read_text()
+          assert '</script' not in script.lower() and '</style' not in style.read_text().lower()
+          page, n = re.subn(r'<script [^>]*src="[^"]+"[^>]*></script>', lambda m:
+                            '<script type="module">' + script + '</script>', page)
+          assert n == 1
+          page, n = re.subn(r'<link [^>]*rel="stylesheet"[^>]*>', lambda m:
+                            '<style>' + style.read_text() + '</style>', page)
+          assert n == 1
+          path('index.html').write_text(page)
+          PY
+      - name: Check the embedded menu and a solo match in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/smoke" --no-audit --no-fund playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/smoke/node_modules" node <<'JS'
+          const {chromium} = require('playwright-core');
+          const fs = require('node:fs');
+          (async () => {
+            const browser = await chromium.launch({executablePath:'/usr/bin/google-chrome',
+              args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try {
+              const page = await browser.newPage({viewport:{width:960,height:640}});
+              const errors = [];
+              page.on('pageerror', e => { errors.push(e.message); console.error(e); });
+              await page.route('http://localhost/**', route => {
+                if (route.request().url().includes('/client/')) return route.fulfill({
+                  path:'client/dist/index.html', contentType:'text/html',
+                  headers:{'Content-Security-Policy':"sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src ws: wss:; frame-ancestors 'self'"}
+                });
+                return route.fulfill({contentType:'text/html',
+                  body:'<iframe width="920" height="590" sandbox="allow-scripts allow-pointer-lock" src="/client/?bots=2&quick=1"></iframe>'});
+              });
+              await page.goto('http://localhost/');
+              const frame = page.frames()[1];
+              await frame.getByRole('button',{name:'Play solo vs bots'}).click();
+              await frame.waitForFunction(() => {
+                const s = window.__los.state();
+                return s.inGame && !s.loading && s.players >= 1;
+              }, null, {timeout:90000});
+              console.log(await frame.evaluate(() => window.__los.state()));
+              if (errors.length) throw Error(errors.join('\n'));
+            } finally { await browser.close(); }
+          })().catch(e => { console.error(e); process.exitCode = 1; });
+          JS
       - uses: actions/upload-artifact@v4
         with:
           name: wavelink-client
-          path: client/dist/
+          path: client/dist/index.html
           if-no-files-found: error
           retention-days: 7
   publish:
