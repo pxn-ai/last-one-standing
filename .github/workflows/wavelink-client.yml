@@ -1,0 +1,67 @@
+name: WaveLink client
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wavelink-client
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build -w client -- --base=./
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavelink-client
+          path: client/dist/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wavelink-client
+          path: site
+      - name: Publish the standalone browser build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s site/index.html
+          echo "$GITHUB_SHA" > site/source-revision
+          git init -q -b wavelink-client site
+          cd site
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          gh auth setup-git
+          if [[ -n "$(git ls-remote --heads origin refs/heads/wavelink-client)" ]]; then
+            git fetch --depth=1 origin refs/heads/wavelink-client
+            git cat-file -e FETCH_HEAD:source-revision
+            git reset --soft FETCH_HEAD
+          fi
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -qm "Build WaveLink client from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/wavelink-client
